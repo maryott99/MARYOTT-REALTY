@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST' || !sameSite(req)) return res.status(405).end();
   const b = req.body || {}, ua = String(req.headers['user-agent'] || '');
   res.status(204).end();
-  if (!TYPES.includes(b.type) || Date.now() < resting || queue.length >= 500 || /bot|crawl|spider|headless|preview/i.test(ua)) return;
+  if (!TYPES.includes(b.type) || Date.now() < resting || queue.length >= 500 || process.env.VERCEL_ENV !== 'preview' && /bot|crawl|spider|headless|preview/i.test(ua)) return;
   let city = ''; try { city = decodeURIComponent(req.headers['x-vercel-ip-city'] || ''); } catch { /* leave blank */ }
   const region = req.headers['x-vercel-ip-country-region'] || req.headers['x-vercel-ip-country'];
   queue.push({ type: b.type, listing: /^[0-9a-f-]{36}$/.test(b.listing) ? b.listing : '', source: text(b.source, 60),

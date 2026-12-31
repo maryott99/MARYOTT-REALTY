@@ -3,7 +3,7 @@ import { readListings } from './_lib.js';
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end();
   try {
-    const { listings } = await readListings();
+    const { listings } = await readListings(false);
     res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     res.setHeader('Vercel-CDN-Cache-Control', 'max-age=300');
     res.setHeader('Vercel-Cache-Tag', 'listings');

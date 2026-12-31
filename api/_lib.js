@@ -1,7 +1,7 @@
 /* Shared by the /api functions: storage, listings and sign-in.
    Data lives in the project's private Vercel Blob store. Production and preview
    deployments use separate folders, so a test never changes the live site. */
-import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
+import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from '@vercel/blob';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,10 +11,13 @@ export const SESSION_DAYS = 7;
 
 export class Problem extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function readJson(name) {
+/* The etag is read before the content, so a change in between makes the next save fail safely */
+export async function readJson(name, forEdit = true) {
+  let etag = null;
+  if (forEdit) try { etag = (await head(ROOT + name)).etag; } catch (e) { if (e instanceof BlobNotFoundError) return { data: null, etag: null }; throw e; }
   const r = await get(ROOT + name, { access: 'private', useCache: false });
   if (!r || !r.stream) return { data: null, etag: null };
-  return { data: JSON.parse(await new Response(r.stream).text()), etag: r.blob.etag };
+  return { data: JSON.parse(await new Response(r.stream).text()), etag };
 }
 /* Refuses to overwrite a change someone else saved in the meantime */
 export async function writeJson(name, data, etag) {
@@ -35,8 +38,8 @@ function seed() {
   const t = readFileSync(join(process.cwd(), 'listings.js'), 'utf8');
   return JSON.parse(t.slice(t.indexOf('=', t.indexOf('MARYOTT_LISTINGS')) + 1).trim().replace(/;$/, ''));
 }
-export async function readListings() {
-  const r = await readJson('listings.json');
+export async function readListings(forEdit = true) {
+  const r = await readJson('listings.json', forEdit);
   return r.data ? { listings: r.data, etag: r.etag } : { listings: seed(), etag: null };
 }
 
