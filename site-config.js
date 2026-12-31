@@ -4,6 +4,10 @@
 window.MARYOTT_CONFIG = {
   email: 'Maryottrealty@gmail.com',
 
+  // Where /#admin and /admin go: the sign-in page for the live site. vercel.json holds
+  // the same address for /admin.
+  adminUrl: 'https://maryottrealty.com/admin',
+
   // Address that returns the live listings as JSON: an array, or {"listings":[...]}.
   // Same fields as listings.js. "photo" must be an image address.
   listingsUrl: '',

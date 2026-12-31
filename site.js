@@ -142,6 +142,7 @@ var SCREENS={
   'Listings and photos are public, including off-market summaries. Leave precise locations and contact details out of photos and public fields.',
   C.formUrl||C.signupUrl?'What you enter in a form is sent to Maryott Realty so we can reply to you.':'Forms on this site open a message in your own email app. The site does not store what you type, and nothing reaches Maryott until you press Send.',
   'Saved listings, private notes and your language choice are stored on this device. Clearing your browser data removes them.',
+  'We count visits to this site with Vercel Web Analytics: pages viewed, the general area, the type of device and the site a visitor came from. It uses no cookies, and we do not see your name or email.',
   C.statsUrl?'We count visits, which listings are opened, saved or asked about, the general area, the type of device and the site a visitor came from. These records are anonymous and do not include your name, email or IP address.':null,
   'To unsubscribe from deal emails or have your details deleted, email the address below.'].filter(Boolean).forEach(function(t){b.append(el('p',{text:t}))});
   b.append(el('p',{},el('a',{href:'mailto:'+C.email,text:C.email})));page('Privacy').append(b)}
@@ -170,6 +171,7 @@ new MutationObserver(function(ms){if(home.language()==='es')ms.forEach(function(
 /* ---------- Which screen to show ---------- */
 var turn=0;
 function route(){
+ if(location.hash==='#admin'){location.replace(C.adminUrl);return}
  var h=location.hash.slice(1),one=h.indexOf('listing-')===0,name=one?'listing':h,id='',mine=++turn;
  if(one)try{id=decodeURIComponent(h.slice(8))}catch(e){}
  links.classList.remove('open');menu.setAttribute('aria-expanded','false');
