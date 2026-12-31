@@ -1,16 +1,15 @@
-/* ROBERT: connect the site to the live system here.
-   While these are empty, the site shows the copy in listings.js, and every form
-   opens the visitor's email app with a message to Maryott. Nothing is stored. */
+/* Listings and visits use this site's own /api, managed at /admin.
+   While the form addresses are empty, every form opens the visitor's email app with a
+   message to Maryott. */
 window.MARYOTT_CONFIG = {
   email: 'Maryottrealty@gmail.com',
 
-  // Where /#admin and /admin go: the sign-in page for the live site. vercel.json holds
-  // the same address for /admin.
-  adminUrl: 'https://maryottrealty.com/admin',
+  // Where /#admin goes: this site's own admin page.
+  adminUrl: '/admin',
 
   // Address that returns the live listings as JSON: an array, or {"listings":[...]}.
   // Same fields as listings.js. "photo" must be an image address.
-  listingsUrl: '',
+  listingsUrl: '/api/listings',
 
   // Address that accepts a POST of JSON from the deals sign-up form.
   signupUrl: '',
@@ -20,6 +19,6 @@ window.MARYOTT_CONFIG = {
   formUrl: '',
 
   // Address that records visits and listing views, such as '/api/track'.
-  // See admin/visitor-stats-server.mjs. Empty means nothing is recorded.
-  statsUrl: ''
+  // See api/track.js. Empty means nothing is recorded.
+  statsUrl: '/api/track'
 };

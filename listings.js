@@ -1,5 +1,6 @@
 /* COPY of the 7 listings live on maryottrealty.com on December 30, 2026.
-   This file does not update itself. See README.txt. */
+   The site starts from this copy, and falls back to it if /api/listings is down. Once a
+   listing is changed at /admin, the saved listings are used instead. */
 window.MARYOTT_LISTINGS=[
  {
   "id": "629677e9-dd3f-4df6-8e55-6fa79443dcea",

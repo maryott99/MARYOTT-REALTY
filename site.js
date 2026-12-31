@@ -21,7 +21,7 @@ function setSaved(a){try{localStorage.setItem('mlex_saved',JSON.stringify(a));re
 function learn(x){for(var k in x.es||{})if(x[k])ES[String(x[k]).trim()]=x.es[k]}
 function load(){
  if(listings)return listings;
- listings=C.listingsUrl?fetch(C.listingsUrl).then(function(r){if(!r.ok)throw new Error('Listings returned '+r.status);return r.json()}).then(function(d){return Array.isArray(d)?d:d.listings}):Promise.resolve(window.MARYOTT_LISTINGS);
+ listings=C.listingsUrl?fetch(C.listingsUrl).then(function(r){if(!r.ok)throw new Error('Listings returned '+r.status);return r.json()}).then(function(d){return Array.isArray(d)?d:d.listings}).catch(function(e){console.error(e);return window.MARYOTT_LISTINGS}):Promise.resolve(window.MARYOTT_LISTINGS);
  listings=listings.then(function(a){return a.filter(function(l){return l.status===undefined||l.status==='live'})}).then(function(a){a.forEach(function(l){learn(l)});return a});
  listings.catch(function(){listings=null});
  return listings}
