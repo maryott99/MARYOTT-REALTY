@@ -26,8 +26,8 @@ async function flush() {
       if (e.type === 'visit') { add(s.sources, e.source || 'Direct or unknown'); add(s.areas, e.area); add(s.devices, e.device); }
       if (e.type === 'view') add(s.listings, e.listing);
     }
-    try { await writeJson(name, s, etag); return; }
-    catch (e) { if (e.status !== 409) throw e; await new Promise(r => setTimeout(r, 200 + Math.random() * 800)); }
+    try { await writeJson(name, s, etag); if (process.env.VERCEL_ENV === 'preview') console.log('Visits saved', JSON.stringify(s)); return; }
+    catch (e) { if (e.status !== 409) throw e; console.warn('Visits: save conflict, try', i + 1, etag); await new Promise(r => setTimeout(r, 200 + Math.random() * 800)); }
   }
 }
 export default async function handler(req, res) {
