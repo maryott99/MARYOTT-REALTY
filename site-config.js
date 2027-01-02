@@ -18,6 +18,9 @@ window.MARYOTT_CONFIG = {
   // "form" says which: inquiry, listing, contractor, contact, my-listings.
   formUrl: '',
 
+  // Address that saves a request made on a listing page and emails the listing principal.
+  leadUrl: '/api/lead',
+
   // Address that records visits and listing views, such as '/api/track'.
   // See api/track.js. Empty means nothing is recorded.
   statsUrl: '/api/track'

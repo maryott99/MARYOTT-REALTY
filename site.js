@@ -79,6 +79,15 @@ function article(l){
  var facts=el('dl',{class:'facts'});Object.keys(l.facts||{}).forEach(function(k){if(l.facts[k]!=='')facts.append(el('div',{},el('dt',{text:k}),el('dd',{text:l.facts[k]})))});
  return el('article',{class:'box'},l.photo?el('img',{class:'photo',src:l.photo,alt:'Photo: '+l.title}):null,el('p',{class:'kind',text:l.kind==='Business'?'Business for sale':'Off-market property'}),el('h2',{class:'title',text:l.title}),el('p',{class:'price',text:money(l.price)}),where(l),facts.children.length?facts:null,el('p',{class:'body',text:l.details||''}))}
 
+/* A request on a listing. It is saved on this site, and the listing principal is emailed */
+function leadBox(l){
+ var b=box(el('h2',{text:'Request details on this listing'}),build([['want','What would you like to do?',{options:['Get the financials','Request a showing','Ask a question','Discuss an offer']}],['name','Your name',{required:true,half:true,auto:'name'}],['email','Your email',{type:'email',required:true,half:true,auto:'email'}],['phone','Phone (optional)',{type:'tel',half:true,auto:'tel'}],['buyer','You are (optional)',{half:true,options:['Select one','Investor','Owner-operator','Agent or broker','Other']}],['when','When are you looking to buy? (optional)',{options:['Select one','Just looking','Within 3 months','3 to 6 months','More than 6 months']}],['message','Message (optional)',{type:'area'}],['share','Share these details with the listing principal and Maryott Realty so they can reply.',{type:'check',required:true}],['callOk','They may also call or text me.',{type:'check'}]],'Send request',function(d,f,btn,status){
+  btn.disabled=true;
+  fetch(C.leadUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},d,{listing:l.id,lang:home.language()}))}).then(function(r){
+   if(r.ok){count('inquiry',l.id);f.reset();status.textContent='Thank you. Your request was sent.';return}
+   return r.json().catch(function(){return {}}).then(function(x){status.textContent=r.status<500&&x.error?x.error:FAILED})
+  }).catch(function(e){console.error(e);status.textContent=FAILED}).then(function(){btn.disabled=false})}));b.id='lead';return b}
+
 function listing(id){return load().then(function(a){
  var l=a.filter(function(x){return String(x.id)===id})[0];
  if(!l){page('This listing is no longer available','It may have been sold or taken down.').append(el('div',{class:'acts'},el('a',{class:'cta',href:'#marketplace',text:'See current listings'})));return}
@@ -88,10 +97,9 @@ function listing(id){return load().then(function(a){
  var copy=el('button',{class:'cta alt',type:'button',text:'Copy public link',onclick:function(){
   var u=location.href;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){status.textContent='Link copied.'},function(){status.replaceChildren('Copy this link:',' ',u)})}});
  var n=mailNote();
- p.append(article(l),el('div',{class:'acts'},saveButton(l.id,'Save listing','Remove from saved',status),copy),status,
+ p.append(article(l),el('div',{class:'acts'},el('button',{class:'cta',type:'button',text:'Request details',onclick:function(){var t=document.getElementById('lead');t.scrollIntoView({behavior:'smooth'});t.querySelector('select').focus({preventScroll:true})}}),saveButton(l.id,'Save listing','Remove from saved',status),copy),status,
   el('label',{class:'notes'},'Private notes on this device',note),
-  box(el('h2',{text:'Contact the seller'}),build([['email','Your email',{type:'email',required:true,auto:'email'}],['message','Message',{type:'area',required:true}],['share','Share my email and message with the seller.',{type:'check',required:true}]].concat(n?[n]:[]),'Send inquiry',function(d,f,b,s){
-   delete d.share;deliver(b,s,'Listing inquiry: '+l.title,Object.assign({id:l.id,listing:l.title,link:location.href},d),'inquiry',function(){f.reset()})})))})}
+  leadBox(l))})}
 
 function saved(){return load().then(function(a){
  var mine=a.filter(function(l){return isSaved(l.id)}),w=el('div',{class:'wrap page'},el('a',{class:'back',href:'#marketplace',text:'← Marketplace'}),el('h1',{text:'Saved listings'}),el('p',{class:'lede',text:'Saved in this browser, on this device only.'}));
@@ -140,10 +148,12 @@ var SCREENS={
   box(form('my-listings',function(d){return 'Listing change: '+d.listing},[['listing','Your listing’s headline',{required:true}],['email','Your email',{type:'email',required:true,auto:'email'}],['message','What should change?',{type:'area',required:true}]])))},
  privacy:function(){var b=box();[
   'Listings and photos are public, including off-market summaries. Leave precise locations and contact details out of photos and public fields.',
-  C.formUrl||C.signupUrl?'What you enter in a form is sent to Maryott Realty so we can reply to you.':'Forms on this site open a message in your own email app. The site does not store what you type, and nothing reaches Maryott until you press Send.',
+  "When you request details on a listing, we save what you enter and send it to the listing principal and Maryott Realty so they can reply.",
+  C.formUrl||C.signupUrl?'What you enter in a form is sent to Maryott Realty so we can reply to you.':"Other forms on this site open a message in your own email app. Nothing reaches Maryott until you press Send.",
   'Saved listings, private notes and your language choice are stored on this device. Clearing your browser data removes them.',
   'We count visits to this site with Vercel Web Analytics: pages viewed, the general area, the type of device and the site a visitor came from. It uses no cookies, and we do not see your name or email.',
-  C.statsUrl?'We count visits, which listings are opened, saved or asked about, the general area, the type of device and the site a visitor came from. These records are anonymous and do not include your name, email or IP address.':null,
+  C.statsUrl?'We count visits, which listings are opened, saved or asked about, the general area, the type of device and the site a visitor came from. These records do not include your name, email or IP address.':null,
+  "When you open a listing or request details, we may look up the organization that owns your internet connection, such as an office network. IPinfo receives your IP address for this. We keep the organization’s name, not your IP address. We skip this if your browser sends a Global Privacy Control or Do Not Track signal.",
   'To unsubscribe from deal emails or have your details deleted, email the address below.'].filter(Boolean).forEach(function(t){b.append(el('p',{text:t}))});
   b.append(el('p',{},el('a',{href:'mailto:'+C.email,text:C.email})));page('Privacy').append(b)}
 };

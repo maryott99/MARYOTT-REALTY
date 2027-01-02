@@ -7,6 +7,6 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     res.setHeader('Vercel-CDN-Cache-Control', 'max-age=300');
     res.setHeader('Vercel-Cache-Tag', 'listings');
-    res.status(200).json({ listings: listings.filter(l => l.status === 'live') });
+    res.status(200).json({ listings: listings.filter(l => l.status === 'live').map(({ principalEmail, ...l }) => l) });
   } catch (e) { console.error(e); res.setHeader('Cache-Control', 'no-store'); res.status(503).json({ error: 'Listings are not available right now.' }); }
 }

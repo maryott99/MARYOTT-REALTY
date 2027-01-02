@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { invalidateByTag } from '@vercel/functions';
 import { Problem, readAuth, setupOpen, checkCode, checkPassword, savePassword, startSession, endSession, signedIn, sameSite, readListings, writeJson, writePhoto, readJson, monthOf, today } from './_lib.js';
 import { MAX_WRITES } from './track.js';
+import { email, edit, readLeads, readSettings, mail, mailReady } from './_leads.js';
 
 /* Slows guessing: 5 wrong tries, then a 15 minute wait. Kept per server instance. */
 const tries = new Map();
@@ -24,6 +25,7 @@ function apply(l, d) {
   /* Spanish belongs to the old wording, so it goes when the English changes */
   if (l.es) for (const k of ['title', 'category', 'details']) if (next[k] !== l[k]) delete l.es[k];
   Object.assign(l, next);
+  if ('principalEmail' in d) { const p = str(d.principalEmail, 200, 'Listing principal’s email'); if (p && !email(p)) throw new Problem(400, 'Check the listing principal’s email.'); if (p) l.principalEmail = p; else delete l.principalEmail; }
   l.facts = { ...l.facts };
   for (const k of FACTS) if (d.facts && k in d.facts) { const v = str(d.facts[k], 200, k); if (v) l.facts[k] = v; else delete l.facts[k]; }
   return l;
@@ -43,7 +45,7 @@ async function change(edit) {
   try { await invalidateByTag('listings'); } catch (e) { console.error('Cache not cleared; listings update within 5 minutes', e); }
   return { listings: next };
 }
-const find = (a, id) => { const l = a.find(x => x.id === id); if (!l) throw new Problem(404, 'That listing no longer exists. Reload the page.'); return l; };
+const find = (a, id) => { const l = a.find(x => x.id === id); if (!l) throw new Problem(404, 'That record no longer exists. Reload the page.'); return l; };
 
 const ACTIONS = {
   list: async () => ({ listings: (await readListings()).listings }),
@@ -58,6 +60,20 @@ const ACTIONS = {
   },
   show: b => change(a => { find(a, b.id).status = b.live ? 'live' : 'hidden'; }),
   remove: b => change(a => { find(a, b.id); return a.filter(x => x.id !== b.id); }),
+  leads: async () => ({ leads: await readLeads(), settings: await readSettings(), mailReady: mailReady(), lookupReady: !!process.env.IPINFO_TOKEN, reportReady: (process.env.CRON_SECRET || '').length >= 16 }),
+  leadStatus: async b => {
+    if (!['new', 'contacted', 'closed'].includes(b.status)) throw new Problem(400, 'Unknown status.');
+    return { leads: await edit('leads.json', [], a => { find(a, b.id).status = b.status; return a; }) };
+  },
+  leadRemove: async b => ({ leads: await edit('leads.json', [], a => a.filter(x => x.id !== b.id)) }),
+  leadSettings: async b => {
+    const to = str(b.leadsEmail, 200, 'Email'); if (to && !email(to)) throw new Problem(400, 'Check the email address.');
+    return { settings: await edit('settings.json', {}, () => ({ leadsEmail: to, weekly: b.weekly === true })) };
+  },
+  leadTest: async () => {
+    const s = await readSettings(); if (!s.leadsEmail) throw new Problem(400, 'Save an email address first.');
+    await mail({ to: s.leadsEmail, subject: 'Test: lead emails are working', text: 'This is a test from your admin page. New leads will arrive at this address.' }); return { ok: true };
+  },
   stats: async () => {
     const t = today(), prev = new Date(t.slice(0, 7) + '-01T12:00:00Z'); prev.setUTCDate(0);
     const [now, before] = await Promise.all([readJson(monthOf(t)), readJson(monthOf(prev.toISOString()))]);
