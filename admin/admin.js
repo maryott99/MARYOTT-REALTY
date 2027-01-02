@@ -25,7 +25,7 @@ function show(tab){topbar.hidden=false;var nav=el('nav',{'aria-label':'Admin'}),
  ['Listings','Leads','Visitors','Account'].forEach(function(t){nav.append(el('button',{type:'button',text:t,'aria-current':t===tab?'page':null,onclick:function(){show(t)}}))});
  main.replaceChildren(nav,body);scrollTo(0,0);
  var bad=function(e){body.replaceChildren(el('p',{class:'bad',text:e.message}))};
- if(tab==='Leads')api('leads').then(function(d){leads(body,d)}).catch(bad);
+ if(tab==='Leads')Promise.all([api('leads'),api('list')]).then(function(r){listings=r[1].listings;leads(body,r[0])}).catch(bad);
  else if(tab==='Listings')api('list').then(function(d){listings=d.listings;list(body)}).catch(bad);
  else if(tab==='Visitors')Promise.all([api('stats'),api('list')]).then(function(r){listings=r[1].listings;visitors(body,r[0])}).catch(bad);
  else account(body)}
@@ -82,12 +82,25 @@ function orgs(days){var o={};Object.keys(days||{}).forEach(function(d){var c=day
 
 var STATE={new:'New',contacted:'Contacted',closed:'Closed'};
 function leads(body,d){
- var s=d.settings,to=el('input',{type:'email',value:s.leadsEmail||'',maxlength:200}),wk=el('input',{type:'checkbox',checked:s.weekly}),st=el('p',{class:'status',role:'status'}),b=el('button',{class:'btn main',text:'Save'}),t=el('button',{class:'btn',type:'button',text:'Send a test email'});
- var off=[d.mailReady?'':'Emails are off until RESEND_API_KEY and MAIL_FROM are set in Vercel. Leads are still saved here.',d.lookupReady?'':'Company lookup is off until IPINFO_TOKEN is set in Vercel.',d.reportReady?'':'The weekly report is off until CRON_SECRET is set in Vercel.'].filter(Boolean);
- var f=el('form',{class:'box'},el('h2',{text:'Lead emails'}),el('label',{},'Send every new lead to',to),el('p',{class:'hint',text:'A listing with its own principal email sends its leads there too. Set that under Listings, Edit.'}),el('label',{class:'check'},wk,'Email a weekly report every Monday'),el('div',{class:'acts'},b,t),st);
+ var s=d.settings,to=el('input',{type:'email',value:s.leadsEmail||'',maxlength:200}),wk=el('input',{type:'checkbox',checked:s.weekly}),ca=el('input',{type:'checkbox',checked:s.companyAlerts}),st=el('p',{class:'status',role:'status'}),b=el('button',{class:'btn main',text:'Save'}),t=el('button',{class:'btn',type:'button',text:'Send a test email'});
+ var off=[d.mailReady?'':'Emails are off until RESEND_API_KEY and MAIL_FROM are set in Vercel. Leads are still saved here.',d.lookupReady?'':'Automatic company leads are off until IPINFO_TOKEN is set in Vercel.',d.reportReady?'':'The weekly report is off until CRON_SECRET is set in Vercel.'].filter(Boolean);
+ var f=el('form',{class:'box'},el('h2',{text:'Lead emails'}),el('label',{},'Send every new lead to',to),el('p',{class:'hint',text:'A listing with its own principal email sends its leads there too. Set that under Listings, Edit.'}),el('label',{class:'check'},ca,'Email me when a company opens the website'),el('label',{class:'check'},wk,'Email a weekly report every Monday'),el('div',{class:'acts'},b,t),st);
  off.forEach(function(x){f.append(el('p',{class:'hint',text:x}))});
- f.onsubmit=function(e){e.preventDefault();run(b,st,api('leadSettings',{leadsEmail:to.value,weekly:wk.checked}),function(){st.textContent='Saved.'})};
+ f.onsubmit=function(e){e.preventDefault();run(b,st,api('leadSettings',{leadsEmail:to.value,weekly:wk.checked,companyAlerts:ca.checked}),function(){st.textContent='Saved.'})};
  t.onclick=function(){run(t,st,api('leadTest'),function(){st.textContent='Test sent. Check your inbox and spam folder.'})};
+ function date(t){return new Date(t).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}
+ var cos=el('div',{});
+ function drawCos(){cos.replaceChildren();d.companies.forEach(function(c){
+  var ms=el('p',{class:'status',role:'status'}),sel=el('select',{'aria-label':'Status'});Object.keys(STATE).forEach(function(k){sel.append(el('option',{value:k,text:STATE[k]}))});sel.value=c.status;
+  sel.onchange=function(){run(sel,ms,api('companyStatus',{id:c.id,status:sel.value}),function(r){d.companies=r.companies;drawCos()})};
+  var del=el('button',{class:'btn red',type:'button',text:'Delete',onclick:function(){if(confirm('Delete '+c.name+'? If they visit again, they will be added again.'))run(del,ms,api('companyRemove',{id:c.id}),function(r){d.companies=r.companies;drawCos()})}});
+  var seen=Object.keys(c.listings).sort(function(a,b){return c.listings[b]-c.listings[a]}).map(function(id){var l=listings.filter(function(x){return x.id===id})[0];return l?l.title:'Deleted listing'});
+  cos.append(el('article',{class:'box lead'},el('div',{class:'row'},el('h2',{text:c.name}),el('span',{class:'tag'+(c.status==='new'?'':' off'),text:STATE[c.status]})),
+   c.domain?el('p',{},el('a',{href:'https://'+c.domain,target:'_blank',rel:'noopener noreferrer',text:c.domain})):null,
+   el('p',{text:seen.length?'Viewed: '+seen.join('; '):'Opened the website, no listing yet'}),
+   el('p',{class:'hint',text:Math.max(1,c.visits)+(c.visits>1?' visits':' visit')+' · Last '+date(c.last)+' · First '+date(c.first)}),el('div',{class:'acts'},sel,del),ms))});
+  if(!d.companies.length)cos.append(el('p',{class:'box',text:'No companies yet. They appear here on their own when someone opens the website from an office network.'}))}
+ drawCos();
  var rows=el('div',{});
  function draw(){rows.replaceChildren();d.leads.forEach(function(x){
   var ms=el('p',{class:'status',role:'status'}),sel=el('select',{'aria-label':'Status'});Object.keys(STATE).forEach(function(k){sel.append(el('option',{value:k,text:STATE[k]}))});sel.value=x.status;
@@ -100,7 +113,7 @@ function leads(body,d){
   if(!d.leads.length)rows.append(el('p',{class:'box',text:'No leads yet. They appear here when someone requests details on a listing.'}))}
  draw();
  function csv(){var q=function(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},t='\ufeff'+[['Date','Name','Email','Phone','Calls OK','Wants to','Listing','Buyer type','Timeline','Organization','Message','Status']].concat(d.leads.map(function(x){return[new Date(x.t).toLocaleString('en-US'),x.name,x.email,x.phone,x.callOk?'Yes':'No',x.want,x.listingTitle,x.buyer,x.when,x.company?x.company.name:'',x.message,STATE[x.status]]})).map(function(r){return r.map(q).join(',')}).join('\r\n'),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:'leads.csv'});a.click()}
- body.replaceChildren(el('div',{class:'row'},el('h1',{text:'Leads'}),d.leads.length?el('button',{class:'btn',type:'button',text:'Download list',onclick:csv}):''),rows,f)}
+ body.replaceChildren(el('div',{class:'row'},el('h1',{text:'Leads'})),el('div',{class:'row'},el('h2',{text:'Companies that opened the website'})),el('p',{class:'hint',text:'Added automatically. Shows the company, not the person. Most home and phone visitors cannot be identified.'}),el('br'),cos,el('div',{class:'row'},el('h2',{text:'People who asked for details'}),d.leads.length?el('button',{class:'btn',type:'button',text:'Download list',onclick:csv}):''),rows,f)}
 
 function account(body){var st=el('p',{class:'status',role:'status'}),b=el('button',{class:'btn main',text:'Change password'});
  var f=el('form',{class:'box small'},el('h2',{text:'Change password'}),user(),pass('Current password','current','current-password'),pass('New password (at least 12 characters)','password','new-password'),pass('Type it again','again','new-password'),el('div',{class:'acts'},b),st);

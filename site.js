@@ -153,7 +153,7 @@ var SCREENS={
   'Saved listings, private notes and your language choice are stored on this device. Clearing your browser data removes them.',
   'We count visits to this site with Vercel Web Analytics: pages viewed, the general area, the type of device and the site a visitor came from. It uses no cookies, and we do not see your name or email.',
   C.statsUrl?'We count visits, which listings are opened, saved or asked about, the general area, the type of device and the site a visitor came from. These records do not include your name, email or IP address.':null,
-  "When you open a listing or request details, we may look up the organization that owns your internet connection, such as an office network. IPinfo receives your IP address for this. We keep the organization’s name, not your IP address. We skip this if your browser sends a Global Privacy Control or Do Not Track signal.",
+  "When you visit this site, we may look up the organization that owns your internet connection, such as an office network. IPinfo receives your IP address for this. We keep the organization’s name and which listings were opened, not your IP address, and may share them with the listing principal. We skip this if your browser sends a Global Privacy Control or Do Not Track signal.",
   'To unsubscribe from deal emails or have your details deleted, email the address below.'].filter(Boolean).forEach(function(t){b.append(el('p',{text:t}))});
   b.append(el('p',{},el('a',{href:'mailto:'+C.email,text:C.email})));page('Privacy').append(b)}
 };

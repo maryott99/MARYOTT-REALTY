@@ -19,7 +19,7 @@ export async function edit(name, empty, fn) {
   }
 }
 export const readLeads = async () => (await readJson('leads.json', false)).data || [];
-export const readSettings = async () => ({ leadsEmail: '', weekly: true, ...(await readJson('settings.json', false)).data });
+export const readSettings = async () => ({ leadsEmail: '', weekly: true, companyAlerts: true, ...(await readJson('settings.json', false)).data });
 
 /* ---------- The organization that owns an office network ----------
    Home internet, phones, hosting and VPNs return nothing. The IP address is used for the
@@ -41,6 +41,37 @@ export async function company(ip) {
   if (known.size > 500) known.clear();
   known.set(ip, found);
   return found;
+}
+
+/* ---------- Automatic company leads ----------
+   Made when someone opens the site from an office network. Companies only: no person is
+   identified. visits: [{ org: {name, domain, type}, listing }] */
+export const readCompanies = async () => (await readJson('companies.json', false)).data || [];
+export async function companyLeads(visits, listings, site, now = Date.now()) {
+  const settings = await readSettings(), canMail = settings.companyAlerts && mailReady(), title = id => (listings.find(l => l.id === id) || {}).title;
+  let mails = [];
+  await edit('companies.json', [], a => {
+    mails = [];
+    for (const v of visits) {
+      const id = v.org.domain || v.org.name.toLowerCase();
+      let c = a.find(x => x.id === id);
+      if (!c) { c = { id, name: v.org.name, domain: v.org.domain, type: v.org.type, first: now, visits: 0, listings: {}, told: {}, status: 'new' }; a.push(c); }
+      c.last = now;
+      if (!v.listing) c.visits++; else if (title(v.listing)) c.listings[v.listing] = (c.listings[v.listing] || 0) + 1;
+      /* At most one alert a day about the company, and one a day to each listing's principal */
+      const office = email(settings.leadsEmail).toLowerCase(), l = v.listing && listings.find(x => x.id === v.listing), owner = l ? email(l.principalEmail).toLowerCase() : '';
+      const tell = (to, k) => { if (!canMail || !to || now - (c.told[k] || 0) < 864e5) return; c.told[k] = now; mails.push({ to, c }); };
+      tell(office, 'office'); if (owner && owner !== office) tell(owner, l.id);
+      if (owner && mails.length && mails.at(-1).to === owner) mails.at(-1).only = l.id;
+    }
+    return a.sort((x, y) => y.last - x.last).slice(0, 1000);
+  });
+  for (const { to, c, only } of mails.slice(0, 20)) {
+    const seen = (only ? [only] : Object.keys(c.listings)).map(title).filter(Boolean);
+    await mail({ to, key: 'co-' + now + '-' + c.id.slice(0, 80) + '-' + to.slice(0, 100), subject: c.name + ' opened your ' + (only ? 'listing' : 'website'),
+      text: ['Someone on the network of ' + c.name + ' opened ' + (only ? 'your listing.' : 'your website.'), '', 'Company: ' + c.name, c.domain && 'Website: ' + c.domain, seen.length ? 'Listings viewed: ' + seen.join('; ') : 'Listings viewed: none yet', 'Visits so far: ' + Math.max(1, c.visits), '', 'This shows the company, not the person. ' + (only ? '' : 'Details: ' + site + '/admin')].filter(x => x != null && x !== false).join('\n').trim()
+    }).catch(e => console.error('Company alert', e.message));
+  }
 }
 
 /* ---------- Email ---------- */
