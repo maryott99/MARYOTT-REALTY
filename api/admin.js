@@ -60,7 +60,7 @@ const ACTIONS = {
   },
   show: b => change(a => { find(a, b.id).status = b.live ? 'live' : 'hidden'; }),
   remove: b => change(a => { find(a, b.id); return a.filter(x => x.id !== b.id); }),
-  leads: async () => ({ leads: await readLeads(), companies: await readCompanies(), settings: await readSettings(), mailReady: mailReady(), lookupReady: !!process.env.IPINFO_TOKEN, reportReady: (process.env.CRON_SECRET || '').length >= 16 }),
+  leads: async () => ({ leads: await readLeads(), companies: await readCompanies(), settings: await readSettings(), mailReady: mailReady(), lookupReady: !!process.env.IPGEOLOCATION_API_KEY, reportReady: (process.env.CRON_SECRET || '').length >= 16 }),
   leadStatus: async b => {
     if (!['new', 'contacted', 'closed'].includes(b.status)) throw new Problem(400, 'Unknown status.');
     return { leads: await edit('leads.json', [], a => { find(a, b.id).status = b.status; return a; }) };

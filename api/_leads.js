@@ -1,7 +1,7 @@
 /* Leads, company lookup and email. Settings in Vercel > Environment Variables:
      RESEND_API_KEY   from resend.com, sends the emails
      MAIL_FROM        the sender, on a domain verified at Resend, such as Leads <leads@your-domain.com>
-     IPINFO_TOKEN     from ipinfo.io, on a plan that includes IP to Company
+     IPGEOLOCATION_API_KEY   from ipgeolocation.io, any paid plan. Names the company
      LEADS_EMAIL      optional, where leads go until an address is saved at /admin, Leads
      CRON_SECRET      any random 16+ characters, protects the weekly report
    Anything not set is simply skipped. Leads are always saved and shown at /admin. */
@@ -36,14 +36,14 @@ export function visitor(req, source) {
 export const optedOut = req => req.headers['sec-gpc'] === '1' || req.headers.dnt === '1';
 export const ipOf = req => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
 export async function company(ip) {
-  const token = process.env.IPINFO_TOKEN;
+  const token = process.env.IPGEOLOCATION_API_KEY;
   if (!token || !/^[0-9a-f.:]{3,45}$/i.test(ip)) return null;
   if (known.has(ip)) return known.get(ip);
   let found = null;
   try {
-    const r = await fetch('https://ipinfo.io/' + encodeURIComponent(ip) + '/company', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, signal: AbortSignal.timeout(3000) });
+    const r = await fetch('https://api.ipgeolocation.io/v3/ipgeo?fields=company&ip=' + encodeURIComponent(ip) + '&apiKey=' + encodeURIComponent(token), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3000) });
     if (!r.ok) { console.error('Company lookup returned', r.status); return null; }
-    const d = await r.json();
+    const d = (await r.json()).company || {}; d.type = String(d.type || '').toLowerCase();
     if (['business', 'education', 'government'].includes(d.type) && clean(d.name, 80)) found = { name: clean(d.name, 80), domain: /^[a-z0-9.-]{3,80}$/i.test(d.domain || '') ? d.domain.toLowerCase() : '', type: d.type };
   } catch (e) { console.error('Company lookup failed', e.name); return null; }
   if (known.size > 500) known.clear();

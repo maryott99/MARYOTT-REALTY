@@ -83,7 +83,7 @@ function orgs(days){var o={};Object.keys(days||{}).forEach(function(d){var c=day
 var STATE={new:'New',contacted:'Contacted',closed:'Closed'};
 function leads(body,d){
  var s=d.settings,to=el('input',{type:'email',value:s.leadsEmail||'',maxlength:200}),wk=el('input',{type:'checkbox',checked:s.weekly}),ca=el('input',{type:'checkbox',checked:s.companyAlerts}),st=el('p',{class:'status',role:'status'}),b=el('button',{class:'btn main',text:'Save'}),t=el('button',{class:'btn',type:'button',text:'Send a test email'});
- var off=[d.mailReady?'':'Emails are off until RESEND_API_KEY and MAIL_FROM are set in Vercel. Leads are still saved here.',d.lookupReady?'':'Automatic company leads are off until IPINFO_TOKEN is set in Vercel.',d.reportReady?'':'The weekly report is off until CRON_SECRET is set in Vercel.'].filter(Boolean);
+ var off=[d.mailReady?'':'Emails are off until RESEND_API_KEY and MAIL_FROM are set in Vercel. Leads are still saved here.',d.lookupReady?'':'Automatic company leads are off until IPGEOLOCATION_API_KEY is set in Vercel.',d.reportReady?'':'The weekly report is off until CRON_SECRET is set in Vercel.'].filter(Boolean);
  var f=el('form',{class:'box'},el('h2',{text:'Lead emails'}),el('label',{},'Send every new lead to',to),el('p',{class:'hint',text:'A listing with its own principal email sends its leads there too. Set that under Listings, Edit.'}),el('label',{class:'check'},ca,'Email me when a company opens the website'),el('label',{class:'check'},wk,'Email a weekly report every Monday'),el('div',{class:'acts'},b,t),st);
  if(!s.leadsEmail)off.unshift('No address is saved yet, so lead emails are not being sent. Type yours above and choose Save.');
  off.forEach(function(x){f.append(el('p',{class:'hint',text:x}))});
