@@ -2,6 +2,7 @@
      RESEND_API_KEY   from resend.com, sends the emails
      MAIL_FROM        the sender, on a domain verified at Resend, such as Leads <leads@your-domain.com>
      IPINFO_TOKEN     from ipinfo.io, on a plan that includes IP to Company
+     LEADS_EMAIL      optional, where leads go until an address is saved at /admin, Leads
      CRON_SECRET      any random 16+ characters, protects the weekly report
    Anything not set is simply skipped. Leads are always saved and shown at /admin. */
 import { Problem, readJson, writeJson } from './_lib.js';
@@ -19,12 +20,19 @@ export async function edit(name, empty, fn) {
   }
 }
 export const readLeads = async () => (await readJson('leads.json', false)).data || [];
-export const readSettings = async () => ({ leadsEmail: '', weekly: true, companyAlerts: true, ...(await readJson('settings.json', false)).data });
+export const readSettings = async () => ({ leadsEmail: process.env.LEADS_EMAIL || '', weekly: true, companyAlerts: true, ...(await readJson('settings.json', false)).data });
 
 /* ---------- The organization that owns an office network ----------
    Home internet, phones, hosting and VPNs return nothing. The IP address is used for the
    lookup and never saved. */
 const known = new Map();
+/* General details only: city and state from Vercel, and the kind of device */
+const plain = (v, n) => String(v || '').replace(/[^\p{L}\p{N} .,\-]/gu, '').slice(0, n);
+export function visitor(req, source) {
+  let city = ''; try { city = decodeURIComponent(req.headers['x-vercel-ip-city'] || ''); } catch { /* leave blank */ }
+  const region = req.headers['x-vercel-ip-country-region'] || req.headers['x-vercel-ip-country'], ua = String(req.headers['user-agent'] || '');
+  return { area: plain([city, region].filter(Boolean).join(', '), 60), device: /ipad|tablet/i.test(ua) ? 'Tablet' : /mobi|iphone|android/i.test(ua) ? 'Phone' : 'Computer', source: plain(source, 60) };
+}
 export const optedOut = req => req.headers['sec-gpc'] === '1' || req.headers.dnt === '1';
 export const ipOf = req => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
 export async function company(ip) {
@@ -46,6 +54,7 @@ export async function company(ip) {
 /* ---------- Automatic company leads ----------
    Made when someone opens the site from an office network. Companies only: no person is
    identified. visits: [{ org: {name, domain, type}, listing }] */
+const ABOUT = { area: 'Area', device: 'Device', source: 'Came from', lang: 'Language' };
 export const readCompanies = async () => (await readJson('companies.json', false)).data || [];
 export async function companyLeads(visits, listings, site, now = Date.now()) {
   const settings = await readSettings(), canMail = settings.companyAlerts && mailReady(), title = id => (listings.find(l => l.id === id) || {}).title;
@@ -57,6 +66,7 @@ export async function companyLeads(visits, listings, site, now = Date.now()) {
       let c = a.find(x => x.id === id);
       if (!c) { c = { id, name: v.org.name, domain: v.org.domain, type: v.org.type, first: now, visits: 0, listings: {}, told: {}, status: 'new' }; a.push(c); }
       c.last = now;
+      if (!v.listing && v.about) for (const [k, x] of Object.entries(v.about)) if (x) { const o = (c.about ||= {})[k] ||= {}; if (Object.hasOwn(o, x) || Object.keys(o).length < 20) o[x] = (o[x] || 0) + 1; }
       if (!v.listing) c.visits++; else if (title(v.listing)) c.listings[v.listing] = (c.listings[v.listing] || 0) + 1;
       /* At most one alert a day about the company, and one a day to each listing's principal */
       const office = email(settings.leadsEmail).toLowerCase(), l = v.listing && listings.find(x => x.id === v.listing), owner = l ? email(l.principalEmail).toLowerCase() : '';
@@ -69,7 +79,7 @@ export async function companyLeads(visits, listings, site, now = Date.now()) {
   for (const { to, c, only } of mails.slice(0, 20)) {
     const seen = (only ? [only] : Object.keys(c.listings)).map(title).filter(Boolean);
     await mail({ to, key: 'co-' + now + '-' + c.id.slice(0, 80) + '-' + to.slice(0, 100), subject: c.name + ' opened your ' + (only ? 'listing' : 'website'),
-      text: ['Someone on the network of ' + c.name + ' opened ' + (only ? 'your listing.' : 'your website.'), '', 'Company: ' + c.name, c.domain && 'Website: ' + c.domain, seen.length ? 'Listings viewed: ' + seen.join('; ') : 'Listings viewed: none yet', 'Visits so far: ' + Math.max(1, c.visits), '', 'This shows the company, not the person. ' + (only ? '' : 'Details: ' + site + '/admin')].filter(x => x != null && x !== false).join('\n').trim()
+      text: ['Someone on the network of ' + c.name + ' opened ' + (only ? 'your listing.' : 'your website.'), '', 'Company: ' + c.name, c.domain && 'Website: ' + c.domain, seen.length ? 'Listings viewed: ' + seen.join('; ') : 'Listings viewed: none yet', 'Visits so far: ' + Math.max(1, c.visits) + (c.visits > 1 ? ' (returning)' : ' (new)'), ...Object.entries(ABOUT).map(([k, n]) => c.about && c.about[k] && n + ': ' + Object.keys(c.about[k]).join('; ')), '', 'This shows the company, not the person. ' + (only ? '' : 'Details: ' + site + '/admin')].filter(x => x != null && x !== false).join('\n').trim()
     }).catch(e => console.error('Company alert', e.message));
   }
 }
@@ -90,6 +100,6 @@ export const BUYER = ['Investor', 'Owner-operator', 'Agent or broker', 'Other'];
 export const WHEN = ['Just looking', 'Within 3 months', '3 to 6 months', 'More than 6 months'];
 export function leadText(x, site) {
   return ['New lead for: ' + x.listingTitle, '', 'Wants to: ' + x.want, 'Name: ' + x.name, 'Email: ' + x.email, !!x.phone && 'Phone: ' + x.phone + (x.callOk ? ' (agreed to calls or texts)' : ' (email only, did not agree to calls or texts)'),
-    !!x.buyer && 'Buyer type: ' + x.buyer, !!x.when && 'Timeline: ' + x.when, x.company && 'Visited from the network of: ' + x.company.name + (x.company.domain ? ' (' + x.company.domain + ')' : ''), x.lang === 'es' && 'Used the site in Spanish',
+    !!x.buyer && 'Buyer type: ' + x.buyer, !!x.when && 'Timeline: ' + x.when, x.company && 'Visited from the network of: ' + x.company.name + (x.company.domain ? ' (' + x.company.domain + ')' : ''), x.about && !!x.about.area && 'Area: ' + x.about.area, x.about && 'Device: ' + x.about.device, x.about && 'Came from: ' + (x.about.source || 'Direct or unknown'), 'Language: ' + (x.lang === 'es' ? 'Spanish' : 'English'),
     !!x.message && '\nMessage:\n' + x.message, '', 'Listing: ' + site + '/#listing-' + x.listing, '', 'Reply to this email to answer ' + x.name + ' directly.'].filter(v => v !== false && v != null).join('\n').replace(/\n{3,}/g, '\n\n');
 }

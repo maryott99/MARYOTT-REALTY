@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { Problem, readListings, sameSite } from './_lib.js';
-import { MAX_A_DAY, KEEP, WANT, BUYER, WHEN, clean, email, edit, company, optedOut, ipOf, mail, mailReady, recipients, readSettings, leadText } from './_leads.js';
+import { MAX_A_DAY, KEEP, WANT, BUYER, WHEN, clean, email, edit, company, visitor, optedOut, ipOf, mail, mailReady, recipients, readSettings, leadText } from './_leads.js';
 
 const recent = new Map(); /* per server: 6 requests an hour from one connection */
 function pace(ip) {
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     if (!l) throw new Problem(404, 'This listing is no longer available.');
     pace(ipOf(req));
     x.listingTitle = l.title;
-    if (!optedOut(req)) x.company = await company(ipOf(req)) || undefined;
+    if (!optedOut(req)) { x.company = await company(ipOf(req)) || undefined; x.about = visitor(req, b.source); }
     await edit('leads.json', [], a => {
       if (a.filter(y => y.t > Date.now() - 864e5).length >= MAX_A_DAY) throw new Problem(429, 'We could not take your request right now. Please call 313-807-3133.');
       return [x, ...a].slice(0, KEEP);

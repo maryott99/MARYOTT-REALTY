@@ -28,3 +28,4 @@ table{width:100%;border-collapse:collapse;margin-top:8px}td{padding:8px 0;border
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(max-width:640px){.item{grid-template-columns:1fr}.item img{width:100%;height:180px}.two,.nums{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
 .lead .row{margin-bottom:0}.lead p{margin:8px 0 0;overflow-wrap:anywhere}.lead .msg{white-space:pre-line;background:var(--sand);padding:12px 14px}.lead select{width:auto;margin:0;padding:9px}
+.about{max-width:460px}.about td{padding:6px 0;font-size:14px}.about td:first-child{color:var(--muted)}
