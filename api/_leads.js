@@ -2,10 +2,12 @@
      RESEND_API_KEY   from resend.com, sends the emails
      MAIL_FROM        the sender, on a domain verified at Resend, such as Leads <leads@your-domain.com>
      IPGEOLOCATION_API_KEY   from ipgeolocation.io, any paid plan. Names the company
+     HUNTER_API_KEY   optional, from hunter.io, adds work and company details
      LEADS_EMAIL      optional, where leads go until an address is saved at /admin, Leads
      CRON_SECRET      any random 16+ characters, protects the weekly report
    Anything not set is simply skipped. Leads are always saved and shown at /admin. */
 import { Problem, readJson, writeJson } from './_lib.js';
+import { organization, hunterReady } from './_hunter.js';
 
 export const MAX_A_DAY = 60, KEEP = 3000;
 export const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, n);
@@ -55,10 +57,17 @@ export async function company(ip) {
    Made when someone opens the site from an office network. Companies only: no person is
    identified. visits: [{ org: {name, domain, type}, listing }] */
 const ABOUT = { area: 'Area', device: 'Device', source: 'Came from', lang: 'Language' };
+const INFO = [['industry', 'Industry'], ['size', 'Employees'], ['location', 'Company location'], ['founded', 'Founded'], ['phone', 'Company phone'], ['email', 'Company email']];
 export const readCompanies = async () => (await readJson('companies.json', false)).data || [];
 export async function companyLeads(visits, listings, site, now = Date.now()) {
   const settings = await readSettings(), canMail = settings.companyAlerts && mailReady(), title = id => (listings.find(l => l.id === id) || {}).title;
   let mails = [];
+  /* Company details from Hunter, looked up once and refreshed after 90 days */
+  const info = new Map();
+  if (hunterReady()) {
+    const have = await readCompanies(), ask = [...new Set(visits.map(v => v.org.domain).filter(Boolean))].filter(x => !(now - ((have.find(c => c.id === x) || {}).infoAt || 0) < 90 * 864e5)).slice(0, 5);
+    await Promise.all(ask.map(async x => { const o = await organization(x); if (o !== undefined) info.set(x, o); }));
+  }
   await edit('companies.json', [], a => {
     mails = [];
     for (const v of visits) {
@@ -66,6 +75,7 @@ export async function companyLeads(visits, listings, site, now = Date.now()) {
       let c = a.find(x => x.id === id);
       if (!c) { c = { id, name: v.org.name, domain: v.org.domain, type: v.org.type, first: now, visits: 0, listings: {}, told: {}, status: 'new' }; a.push(c); }
       c.last = now;
+      if (info.has(id)) { c.infoAt = now; if (info.get(id)) c.info = info.get(id); }
       if (!v.listing && v.about) for (const [k, x] of Object.entries(v.about)) if (x) { const o = (c.about ||= {})[k] ||= {}; if (Object.hasOwn(o, x) || Object.keys(o).length < 20) o[x] = (o[x] || 0) + 1; }
       if (!v.listing) c.visits++; else if (title(v.listing)) c.listings[v.listing] = (c.listings[v.listing] || 0) + 1;
       /* At most one alert a day about the company, and one a day to each listing's principal */
@@ -79,7 +89,7 @@ export async function companyLeads(visits, listings, site, now = Date.now()) {
   for (const { to, c, only } of mails.slice(0, 20)) {
     const seen = (only ? [only] : Object.keys(c.listings)).map(title).filter(Boolean);
     await mail({ to, key: 'co-' + now + '-' + c.id.slice(0, 80) + '-' + to.slice(0, 100), subject: c.name + ' opened your ' + (only ? 'listing' : 'website'),
-      text: ['Someone on the network of ' + c.name + ' opened ' + (only ? 'your listing.' : 'your website.'), '', 'Company: ' + c.name, c.domain && 'Website: ' + c.domain, seen.length ? 'Listings viewed: ' + seen.join('; ') : 'Listings viewed: none yet', 'Visits so far: ' + Math.max(1, c.visits) + (c.visits > 1 ? ' (returning)' : ' (new)'), ...Object.entries(ABOUT).map(([k, n]) => c.about && c.about[k] && n + ': ' + Object.keys(c.about[k]).join('; ')), '', 'This shows the company, not the person. ' + (only ? '' : 'Details: ' + site + '/admin')].filter(x => x != null && x !== false).join('\n').trim()
+      text: ['Someone on the network of ' + c.name + ' opened ' + (only ? 'your listing.' : 'your website.'), '', 'Company: ' + c.name, c.domain && 'Website: ' + c.domain, ...INFO.map(([k, n]) => c.info && c.info[k] && n + ': ' + c.info[k]), seen.length ? 'Listings viewed: ' + seen.join('; ') : 'Listings viewed: none yet', 'Visits so far: ' + Math.max(1, c.visits) + (c.visits > 1 ? ' (returning)' : ' (new)'), ...Object.entries(ABOUT).map(([k, n]) => c.about && c.about[k] && n + ': ' + Object.keys(c.about[k]).join('; ')), '', 'This shows the company, not the person. ' + (only ? '' : 'Details: ' + site + '/admin')].filter(x => x != null && x !== false).join('\n').trim()
     }).catch(e => console.error('Company alert', e.message));
   }
 }
@@ -100,6 +110,6 @@ export const BUYER = ['Investor', 'Owner-operator', 'Agent or broker', 'Other'];
 export const WHEN = ['Just looking', 'Within 3 months', '3 to 6 months', 'More than 6 months'];
 export function leadText(x, site) {
   return ['New lead for: ' + x.listingTitle, '', 'Wants to: ' + x.want, 'Name: ' + x.name, 'Email: ' + x.email, !!x.phone && 'Phone: ' + x.phone + (x.callOk ? ' (agreed to calls or texts)' : ' (email only, did not agree to calls or texts)'),
-    !!x.buyer && 'Buyer type: ' + x.buyer, !!x.when && 'Timeline: ' + x.when, x.company && 'Visited from the network of: ' + x.company.name + (x.company.domain ? ' (' + x.company.domain + ')' : ''), x.about && !!x.about.area && 'Area: ' + x.about.area, x.about && 'Device: ' + x.about.device, x.about && 'Came from: ' + (x.about.source || 'Direct or unknown'), 'Language: ' + (x.lang === 'es' ? 'Spanish' : 'English'),
+    !!x.buyer && 'Buyer type: ' + x.buyer, !!x.when && 'Timeline: ' + x.when, x.work && !!(x.work.title || x.work.company) && 'Work: ' + [x.work.title, x.work.company].filter(Boolean).join(', ') + ' (from Hunter, may be out of date)', x.company && 'Visited from the network of: ' + x.company.name + (x.company.domain ? ' (' + x.company.domain + ')' : ''), x.about && !!x.about.area && 'Area: ' + x.about.area, x.about && 'Device: ' + x.about.device, x.about && 'Came from: ' + (x.about.source || 'Direct or unknown'), 'Language: ' + (x.lang === 'es' ? 'Spanish' : 'English'),
     !!x.message && '\nMessage:\n' + x.message, '', 'Listing: ' + site + '/#listing-' + x.listing, '', 'Reply to this email to answer ' + x.name + ' directly.'].filter(v => v !== false && v != null).join('\n').replace(/\n{3,}/g, '\n\n');
 }
