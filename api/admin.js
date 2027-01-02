@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { invalidateByTag } from '@vercel/functions';
 import { Problem, readAuth, setupOpen, checkCode, checkPassword, savePassword, startSession, endSession, signedIn, sameSite, readListings, writeJson, writePhoto, readJson, monthOf, today } from './_lib.js';
 import { MAX_WRITES } from './track.js';
-import { findEmail, hunterReady } from './_hunter.js';
+import { search, hunterReady } from './_hunter.js';
 import { sierraCheck } from './_sierra.js';
 import { email, edit, readLeads, readCompanies, readSettings, mail, mailReady } from './_leads.js';
 
@@ -77,7 +77,7 @@ const ACTIONS = {
     const to = str(b.leadsEmail, 200, 'Email'); if (to && !email(to)) throw new Problem(400, 'Check the email address.');
     return { settings: await edit('settings.json', {}, () => ({ leadsEmail: to, weekly: b.weekly === true, companyAlerts: b.companyAlerts === true, sierra: b.sierra === true })) };
   },
-  findEmail: async b => findEmail(b),
+  hunterSearch: async b => search(b),
   sierraCheck: async () => { await sierraCheck(); return { ok: true }; },
   leadTest: async () => {
     const s = await readSettings(); if (!s.leadsEmail) throw new Problem(400, 'Save an email address first.');
