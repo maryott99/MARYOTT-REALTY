@@ -148,7 +148,7 @@ var SCREENS={
   box(form('my-listings',function(d){return 'Listing change: '+d.listing},[['listing','Your listing’s headline',{required:true}],['email','Your email',{type:'email',required:true,auto:'email'}],['message','What should change?',{type:'area',required:true}]])))},
  privacy:function(){var b=box();[
   'Listings and photos are public, including off-market summaries. Leave precise locations and contact details out of photos and public fields.',
-  "When you request details on a listing, we save what you enter and send it to the listing principal and Maryott Realty so they can reply, along with your general area, type of device and the site you came from.",
+  "When you request details on a listing, we save what you enter and send it to the listing principal and Maryott Realty so they can reply, along with your general area, type of device and the site you came from. We also keep it in Sierra Interactive, our customer management system.",
   C.formUrl||C.signupUrl?'What you enter in a form is sent to Maryott Realty so we can reply to you.':"Other forms on this site open a message in your own email app. Nothing reaches Maryott until you press Send.",
   'Saved listings, private notes and your language choice are stored on this device. Clearing your browser data removes them.',
   'We count visits to this site with Vercel Web Analytics: pages viewed, the general area, the type of device and the site a visitor came from. It uses no cookies, and we do not see your name or email.',

@@ -4,6 +4,8 @@ import { waitUntil } from '@vercel/functions';
 import { Problem, readListings, sameSite } from './_lib.js';
 import { MAX_A_DAY, KEEP, WANT, BUYER, WHEN, clean, email, edit, company, visitor, optedOut, ipOf, mail, mailReady, recipients, readSettings, leadText } from './_leads.js';
 
+import { sierraLead } from './_sierra.js';
+
 const recent = new Map(); /* per server: 6 requests an hour from one connection */
 function pace(ip) {
   const now = Date.now(), a = (recent.get(ip) || []).filter(t => now - t < 36e5);
@@ -12,10 +14,11 @@ function pace(ip) {
   recent.set(ip, [...a, now]);
 }
 async function notify(lead, l, site) {
-  const to = recipients(l, await readSettings());
-  if (!to.length || !mailReady()) return;
-  const sent = await Promise.allSettled(to.map((t, i) => mail({ to: t, replyTo: lead.email, key: 'lead-' + lead.id + '-' + i, subject: 'New lead: ' + lead.name + ', ' + lead.listingTitle, text: leadText(lead, site) })));
-  if (sent.some(r => r.status === 'rejected')) await edit('leads.json', [], a => { const x = a.find(y => y.id === lead.id); if (x) x.emailFailed = true; return a; });
+  const settings = await readSettings(), to = mailReady() ? recipients(l, settings) : [], text = leadText(lead, site), flags = {};
+  const sent = await Promise.allSettled(to.map((t, i) => mail({ to: t, replyTo: lead.email, key: 'lead-' + lead.id + '-' + i, subject: 'New lead: ' + lead.name + ', ' + lead.listingTitle, text })));
+  if (sent.some(r => r.status === 'rejected')) flags.emailFailed = true;
+  if (settings.sierra === true) try { flags.sierra = await sierraLead(lead, text.replace(/\n\nReply to this email.*$/s, '')); } catch (e) { console.error(e.message); flags.sierra = 'failed'; }
+  if (Object.keys(flags).length) await edit('leads.json', [], a => { const x = a.find(y => y.id === lead.id); if (x) Object.assign(x, flags); return a; });
 }
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
